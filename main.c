@@ -7,49 +7,46 @@
 int main() {
     HRESULT hr;
     IMMDeviceEnumerator *pEnumerator = NULL;
+    IMMDeviceCollection *pCollection = NULL;
     IMMDevice *pDevice = NULL;
     IAudioEndpointVolume *pAudioEndpointVolume = NULL;
+    UINT count;
 
     hr = CoInitialize(NULL);
     if (FAILED(hr)) {
-        printf("CoInitialize failed\n");
         return 1;
     }
 
     hr = CoCreateInstance(&CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &IID_IMMDeviceEnumerator, (void**)&pEnumerator);
     if (FAILED(hr)) {
-        printf("CoCreateInstance failed\n");
         CoUninitialize();
         return 1;
     }
 
-    hr = pEnumerator->lpVtbl->GetDefaultAudioEndpoint(pEnumerator, eCapture, eConsole, &pDevice);
-    if (FAILED(hr)) {
-        printf("GetDefaultAudioEndpoint failed\n");
-        pEnumerator->lpVtbl->Release(pEnumerator);
-        CoUninitialize();
-        return 1;
-    }
-
-    hr = pDevice->lpVtbl->Activate(pDevice, &IID_IAudioEndpointVolume, CLSCTX_ALL, NULL, (void**)&pAudioEndpointVolume);
-    if (FAILED(hr)) {
-        printf("Activate failed\n");
-        pDevice->lpVtbl->Release(pDevice);
-        pEnumerator->lpVtbl->Release(pEnumerator);
-        CoUninitialize();
-        return 1;
-    }
-
-    printf("Setting microphone volume to max indefinitely. Press Ctrl+C to stop.\n");
 
     while (1) {
-        pAudioEndpointVolume->lpVtbl->SetMasterVolumeLevelScalar(pAudioEndpointVolume, 1.0f, NULL);
-        pAudioEndpointVolume->lpVtbl->SetMute(pAudioEndpointVolume, FALSE, NULL);
-        Sleep(100); 
+        hr = pEnumerator->lpVtbl->EnumAudioEndpoints(pEnumerator, eCapture, DEVICE_STATE_ACTIVE, &pCollection);
+        if (SUCCEEDED(hr)) {
+            hr = pCollection->lpVtbl->GetCount(pCollection, &count);
+            if (SUCCEEDED(hr)) {
+                for (UINT i = 0; i < count; i++) {
+                    hr = pCollection->lpVtbl->Item(pCollection, i, &pDevice);
+                    if (SUCCEEDED(hr)) {
+                        hr = pDevice->lpVtbl->Activate(pDevice, &IID_IAudioEndpointVolume, CLSCTX_ALL, NULL, (void**)&pAudioEndpointVolume);
+                        if (SUCCEEDED(hr)) {
+                            pAudioEndpointVolume->lpVtbl->SetMasterVolumeLevelScalar(pAudioEndpointVolume, 1.0f, NULL);
+                            pAudioEndpointVolume->lpVtbl->SetMute(pAudioEndpointVolume, FALSE, NULL);
+                            pAudioEndpointVolume->lpVtbl->Release(pAudioEndpointVolume);
+                        }
+                        pDevice->lpVtbl->Release(pDevice);
+                    }
+                }
+            }
+            pCollection->lpVtbl->Release(pCollection);
+        }
+        Sleep(10); 
     }
 
-    pAudioEndpointVolume->lpVtbl->Release(pAudioEndpointVolume);
-    pDevice->lpVtbl->Release(pDevice);
     pEnumerator->lpVtbl->Release(pEnumerator);
     CoUninitialize();
 
